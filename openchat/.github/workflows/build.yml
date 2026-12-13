@@ -1,0 +1,30 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.*'
+      - name: Configure and build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release -j
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          mkdir dist; copy build\Release\openchat.exe dist\
+          windeployqt dist\openchat.exe
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: mkdir dist && cp build/openchat dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openchat-${{ runner.os }}
+          path: dist
