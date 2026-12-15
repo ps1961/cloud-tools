@@ -24,6 +24,7 @@ class KeyInfo:
     rpm: int
     monthly_token_limit: int | None
     allowed_models: tuple | None
+    window_token_limit: int | None = None
 
 
 class KeyStore:
@@ -46,6 +47,7 @@ class KeyStore:
         info = KeyInfo(
             row.id, row.name, row.team, row.rpm, row.monthly_token_limit,
             tuple(row.allowed_models) if row.allowed_models else None,
+            window_token_limit=row.window_token_limit,
         )
         self._cache[h] = (time.monotonic() + self.ttl, info)
         return info

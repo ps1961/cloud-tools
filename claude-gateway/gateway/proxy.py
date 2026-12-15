@@ -40,7 +40,8 @@ def _resp_headers(resp: httpx.Response) -> dict:
     return {k: v for k, v in resp.headers.items() if k.lower() in KEEP_RESP_HEADERS}
 
 
-async def authorize(request: Request) -> KeyInfo:
+async def identify(request: Request) -> KeyInfo:
+    """Находит ключ без списания лимита rpm (для /me)."""
     st = request.app.state
     raw = request.headers.get("x-api-key", "")
     if not raw:
@@ -52,6 +53,12 @@ async def authorize(request: Request) -> KeyInfo:
     info = await st.keys.lookup(raw)
     if info is None:
         raise GatewayError(401, "authentication_error", "Invalid API key")
+    return info
+
+
+async def authorize(request: Request) -> KeyInfo:
+    info = await identify(request)
+    st = request.app.state
     ok, retry = await st.limiter.check(info.id, info.rpm)
     if not ok:
         raise GatewayError(429, "rate_limit_error", "Rate limit exceeded", {"retry-after": str(retry)})
@@ -149,6 +156,14 @@ async def create_message(request: Request):
         raise GatewayError(403, "permission_error", f"Model '{model}' is not allowed for this key")
     if info.monthly_token_limit is not None and await st.budget.used(info.id) >= info.monthly_token_limit:
         raise GatewayError(429, "rate_limit_error", "Monthly token budget exceeded")
+    if info.window_token_limit is not None and \
+            await st.budget.window_used(info.id, s.window_hours) >= info.window_token_limit:
+        ra = await st.budget.window_retry_after(info.id, s.window_hours, info.window_token_limit)
+        raise GatewayError(
+            429, "rate_limit_error",
+            f"Token limit for the {s.window_hours}h window exceeded. Try again in about {max(ra // 60, 1)} min",
+            {"retry-after": str(ra)},
+        )
 
     mt = body.get("max_tokens")
     if isinstance(mt, int) and mt > s.max_tokens_cap:

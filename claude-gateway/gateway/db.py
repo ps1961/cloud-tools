@@ -1,6 +1,7 @@
 import datetime as dt
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, String, text
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -23,6 +24,7 @@ class ApiKey(Base):
     key_prefix: Mapped[str] = mapped_column(String(16))
     rpm: Mapped[int] = mapped_column(Integer)
     monthly_token_limit: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    window_token_limit: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     allowed_models: Mapped[list | None] = mapped_column(JSON, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
@@ -52,6 +54,14 @@ class Database:
     async def init(self):
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(self._migrate)
+
+    @staticmethod
+    def _migrate(sync_conn):
+        """Добавляет колонки, появившиеся после первого запуска (create_all их не добавляет)."""
+        cols = {c["name"] for c in sa_inspect(sync_conn).get_columns("api_keys")}
+        if "window_token_limit" not in cols:
+            sync_conn.execute(text("ALTER TABLE api_keys ADD COLUMN window_token_limit BIGINT"))
 
     async def close(self):
         await self.engine.dispose()

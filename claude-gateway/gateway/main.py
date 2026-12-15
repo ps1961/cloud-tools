@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from . import admin, proxy
+from . import admin, proxy, ui
 from .admin import admin_auth
 from .config import Settings
 from .db import Database
@@ -50,6 +50,7 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     app.add_exception_handler(GatewayError, gateway_error_handler)
     app.include_router(proxy.router)
     app.include_router(admin.router)
+    app.include_router(ui.router)
 
     @app.get("/healthz")
     async def healthz():

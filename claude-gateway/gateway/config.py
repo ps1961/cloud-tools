@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     max_tokens_cap: int = 8192          # потолок max_tokens на запрос
     max_body_bytes: int = 32 * 1024 * 1024
+    window_hours: int = 6               # длина скользящего окна для window_token_limit
     default_rpm: int = 60               # лимит запросов в минуту по умолчанию
     upstream_timeout: float = 600.0
     max_retries: int = 3

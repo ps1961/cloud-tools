@@ -98,3 +98,51 @@ def test_budget_and_revoke(env):
     kid = c.get("/admin/keys", headers={"x-admin-token": "adm"}).json()[0]["id"]
     c.delete(f"/admin/keys/{kid}", headers={"x-admin-token": "adm"})
     assert c.post("/v1/messages", json=MSG, headers=h).status_code == 401
+
+
+def test_key_status_remaining(env):
+    c, _ = env
+    key = mk_key(c, monthly_token_limit=100)
+    h = {"x-admin-token": "adm"}
+    c.post("/v1/messages", json=MSG, headers={"x-api-key": key})  # 5 + 3 токенов
+    time.sleep(0.6)
+    row = c.get("/admin/keys/1", headers=h).json()
+    assert row["used_this_month"] == 8 and row["remaining_tokens"] == 92
+    assert c.get("/admin/keys", headers=h).json()[0]["remaining_tokens"] == 92
+    assert c.get("/admin/keys/99", headers=h).status_code == 404
+    unl = mk_key(c)  # без лимита
+    assert c.get("/admin/keys/2", headers=h).json()["remaining_tokens"] is None
+
+
+def test_window_limit(env):
+    c, _ = env
+    key = mk_key(c, window_token_limit=5)
+    h = {"x-api-key": key}
+    assert c.post("/v1/messages", json=MSG, headers=h).status_code == 200  # 8 токенов > 5
+    r = c.post("/v1/messages", json=MSG, headers=h)
+    assert r.status_code == 429
+    assert 0 < int(r.headers["retry-after"]) <= 6 * 3600 + 2
+    time.sleep(0.6)
+    row = c.get("/admin/keys/1", headers={"x-admin-token": "adm"}).json()
+    assert row["window_used"] == 8 and row["window_remaining"] == 0 and row["window_hours"] == 6
+    assert row["window_available_at"].endswith("Z")
+
+
+def test_window_not_blocking_without_limit(env):
+    c, _ = env
+    key = mk_key(c)
+    for _ in range(3):
+        assert c.post("/v1/messages", json=MSG, headers={"x-api-key": key}).status_code == 200
+
+
+def test_ui_me_info(env):
+    c, _ = env
+    key = mk_key(c, window_token_limit=100)
+    c.post("/v1/messages", json=MSG, headers={"x-api-key": key})
+    time.sleep(0.6)
+    assert "text/html" in c.get("/ui").headers["content-type"]
+    me = c.get("/me", headers={"x-api-key": key}).json()
+    assert me["window_remaining"] == 92 and me["usage_30d"][0]["requests"] == 1 and "key_hash" not in me
+    assert c.get("/me").status_code == 401
+    inf = c.get("/admin/info", headers={"x-admin-token": "adm"}).json()
+    assert inf["keys_active"] == 1 and inf["window_hours"] == 6
