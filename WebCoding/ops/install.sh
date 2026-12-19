@@ -28,6 +28,11 @@ with open('/etc/webcoding/webcoding.env','x') as out:
     print('ADMIN_TOKEN='+secrets.token_urlsafe(48),file=out)
     print('ANTHROPIC_API_KEY=',file=out)
     print('DATABASE_URL=sqlite+aiosqlite:////var/lib/webcoding/gateway.db',file=out)
+    # Один воркер: Redis не нужен, лимиты считаются в памяти процесса.
+    # Для нескольких воркеров укажите REDIS_URL, иначе лимиты умножатся на их число.
+    print('# REDIS_URL=redis://127.0.0.1:6379/0',file=out)
+    # Число воркеров. Больше одного требует REDIS_URL, иначе лимиты умножатся.
+    print('WEB_CODING_WORKERS=1',file=out)
     print("PORTAL_MODELS='[]'",file=out)
     print('PORTAL_TEST_MODEL=',file=out)
 PY
