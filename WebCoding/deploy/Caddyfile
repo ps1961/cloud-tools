@@ -1,0 +1,19 @@
+www.webcoding.live {
+    redir https://webcoding.live{uri} 308
+}
+webcoding.live {
+    @private path /ui* /admin* /metrics* /me /v1/*
+    respond @private 404
+    reverse_proxy 127.0.0.1:8080
+}
+api.webcoding.live {
+    @api path /v1/* /me /healthz
+    handle @api {
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+        }
+    }
+    handle {
+        respond 404
+    }
+}

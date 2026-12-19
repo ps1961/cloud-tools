@@ -1,0 +1,26 @@
+[Unit]
+Description=WebCoding FastAPI gateway and portal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webcoding
+Group=webcoding
+WorkingDirectory=/opt/webcoding
+EnvironmentFile=/etc/webcoding/webcoding.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/webcoding/.venv/bin/python -m uvicorn gateway.main:create_app --factory --host 127.0.0.1 --port 18081 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=5
+StateDirectory=webcoding
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

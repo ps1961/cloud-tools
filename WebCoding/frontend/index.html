@@ -1,0 +1,84 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebCoding — подписка для разработчиков</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+
+
+<header class="wrap"><a class="logo" href="/api">
+<svg viewBox="0 0 38 29"><path fill="#285bff" d="M0 13h4V9h5V4h4V1h12v4h4v5h5v4h4v10h-4v4H4v-4H0Z"/><path fill="white" d="M11 13h4v7h-4zm12 0h4v7h-4z"/></svg>WebCoding</a>
+<nav onclick="this.classList.remove('open')"><a href="#plans">Тарифы</a><a href="#how">Как это работает</a><a href="/api/docs/">Документация</a><a href="/api/claude-code">API ↗</a><a href="#faq">FAQ</a></nav><a class="register" href="/api/register">Регистрация</a><button id="login" title="Аккаунт" onclick="enter()">Войти <span>↗</span></button><button id="menu" aria-label="Меню" onclick="document.querySelector('nav').classList.toggle('open')">☰</button><div id="profile" hidden><b>Аккаунт</b><p id="emailText"></p><a href="/api/account/">В кабинет →</a><button class="link" onclick="logout()">Выйти</button></div></header>
+
+<main><div class="hero">
+
+<svg class="sky" viewBox="0 0 1500 570" preserveAspectRatio="none" shape-rendering="crispEdges">
+<defs><g id="c"><path fill="currentColor" d="M0 130V96h18V78h32V60h34V34h18V16h24V0h64v16h26v18h18v36h40V56h52v15h24v22h32v18h34v19Z"/><path fill="#abd4ff" opacity=".42" d="M0 130v-17h50V96h50V80h30v15h40v17h30V96h40V80h34V70h30v26h-22v17h75v-13h25v12h34v18Z"/></g></defs>
+<g color="#fff" opacity=".48"><use href="#c" transform="translate(-190 110) scale(.8)"/><use href="#c" transform="translate(1260 60) scale(.8)"/><use href="#c" transform="translate(735 200) scale(.55)"/></g>
+<g color="#f0f8ff"><use href="#c" transform="translate(-190 330) scale(1.05)"/><use href="#c" transform="translate(662 378) scale(1.6)"/><use href="#c" transform="translate(1150 304) scale(2.1)"/></g>
+<g color="white"><use href="#c" transform="translate(-240 415) scale(1.3)"/><use href="#c" transform="translate(32 506) scale(.52)"/><use href="#c" transform="translate(495 535) scale(.36)"/><use href="#c" transform="translate(750 502) scale(.66)"/><use href="#c" transform="translate(1000 457) scale(.95)"/><use href="#c" transform="translate(1260 392) scale(1.4)"/></g><path fill="white" d="M0 564h1500v6H0z"/></svg>
+<div class="wrap"><div class="badge"><i class="dot"></i> Claude API · Цены в рублях</div>
+<h1>Одна подписка<br><span>для AI-кодинга</span></h1>
+<p id="lead">Claude Code, Claude Desktop и ваши приложения через единый API-шлюз.</p>
+<div class="actions"><button onclick="buy(0)">Попробовать за 10 ₽ <span>→</span></button><a class="btn light" href="#plans">Тарифы ↓</a></div>
+<div class="note">40 запросов · Разовый платёж без автопродления</div>
+
+<svg class="art" viewBox="0 0 112 90" shape-rendering="crispEdges" aria-label="Пиксельный компьютер в облаках" role="img">
+<defs><path id="star" d="M3 0h1v2h1v1h2v1H5v1H4v2H3V5H2V4H0V3h2V2h1Z"/><path id="shine" d="M1 0h1v1h1v1H2v1H1V2H0V1h1Z"/></defs>
+<g fill="#2958f4"><use href="#star" x="14" y="24"/><use href="#star" x="88" y="57"/><use href="#shine" x="76" y="7"/><use href="#shine" x="24" y="57"/><use href="#shine" x="99" y="28"/></g>
+<g fill="white"><use href="#star" x="85" y="14"/><use href="#star" x="6" y="48"/><use href="#star" x="54" y="1"/><use href="#shine" x="26" y="12"/><use href="#shine" x="96" y="48"/></g>
+<path fill="#9fcaff" d="M21 79h10v-2h49v2h9v2H76v2H33v-2H21Z"/>
+<g fill="#162858"><path d="M33 59h42v8h-3v2H36v-2h-3Z"/><path d="M32 13h3v-2h37v2h5v2h4v3h2v42h-2v3h-5v2H32v-2h-3V16h3Z"/></g>
+<path fill="#849deb" d="M35 64h37v3H35Z"/><path fill="#6486dc" d="M70 14h5v2h4v3h2v40h-2v2h-5v2h-4Z"/><path fill="#95b5ff" d="M72 14h3v2h4v3h2v30h-3v5h-3v4h-3Z"/>
+<path fill="white" d="M34 15h2v-2h32v2h2v46h-2v2H33v-2h-2V17h3Z"/>
+<path fill="#cfe2ff" d="M31 49h37V16h2v45h-2v2H33v-2h-2Z"/>
+<path fill="#eff6ff" d="M31 51h34v7h-2v2H31Z"/>
+<path fill="#7893d5" d="M34 20h2v-3h28v2h3v27h-2v2H36v-2h-2Z"/>
+<path fill="#102457" d="M36 21h2v-2h25v2h2v23h-2v2H38v-2h-2Z"/>
+<path fill="#2144a6" d="M38 23h2v-2h21v2h2v19h-2v2H40v-2h-2Z"/>
+<path fill="#2860ff" d="M38 26h2v-3h21v2h2v16h-2v2H40v-2h-2Z"/>
+<path fill="#4179ff" d="M38 26h2v-3h21v2h-5v2h-5v2h-5v2h-4v2h-4Z"/>
+<path fill="white" d="M43 28h3v6h-3zm12 0h3v6h-3zM46 36h2v2h5v-2h2v3h-2v1h-5v-1h-2Z"/>
+<path fill="#96eaff" d="M40 34h4v2h-4zm17 0h4v2h-4Z"/>
+<path fill="#1b3366" d="M35 54h4v4h-4zm17 0h13v2H52zm22-30h1v9h-1zm3 1h1v9h-1zm2 1h1v9h-1Z"/>
+<path fill="#29e4ac" d="M36 55h2v2h-2Z"/>
+<path stroke="#17295b" fill="none" d="M75 64v3h6v5h-4M33 63H23v5h8" stroke-width="1.7"/>
+<path fill="#152959" d="M29 66h36v2h2v3h2v6H22v-6h2v-2h3v-2h2Z"/>
+<path fill="#93b3fa" d="M24 72h43v3H24Z"/><path fill="white" d="M29 68h35v2h2v3H25v-2h2v-1h2Z"/>
+<path stroke="#526da6" stroke-dasharray="3 1" d="M29 69.5h35m-37 2h36"/><path stroke="#748fc9" d="M37 72h15"/>
+<path fill="#162858" d="M75 69h7v2h2v5H72v-5h3Z"/><path fill="white" d="M76 70h4v2h2v2h-8v-2h2Z"/>
+<path fill="#132653" d="M87 35h2v2h2v2h2v2h2v2h2v2h2v2h-5v2h2v4h-4v-3h-2v2h-3Z"/><path fill="white" d="M88 38h1v1h2v2h2v2h2v2h1v1h-4v2h2v4h-1v-3h-2v-2h-1v2h-2Z"/>
+<path fill="#214ff5" d="M13 37h2v2h-2v2h-2v2h2v2h2v2h-2v-1h-2v-2H9v-4h2v-2h2Zm8 0h2v1h2v2h2v4h-2v2h-2v1h-2v-2h2v-2h2v-2h-2v-2h-2Zm-2-1h2v3h-1v4h-1v3h-1v3h-2v-4h1v-4h1v-3h1Z"/></svg></div></div>
+
+<section class="wrap" id="plans"><div class="row"><h2>Выберите тариф</h2><button class="link" onclick="limits()">ⓘ Как работают лимиты?</button></div><div class="grid" id="cards"></div></section>
+
+<section class="wrap" id="how"><div class="row"><h2>Как это работает</h2><a class="link" href="/api/claude-code#connect">API для приложений ↗</a></div><div class="grid">
+<article><h3>01. Создайте аккаунт</h3><p>Укажите почту и выберите тариф. Проверить статус можно в кабинете.</p></article>
+<article><h3>02. Получите ключ</h3><p>Создайте ключ в кабинете и сохраните его. Полностью он виден только один раз.</p></article>
+<article><h3>03. Подключите клиент</h3><p>Скопируйте настройки ниже и подставьте свой ключ. Проверьте расход в кабинете.</p></article></div></section>
+
+<section class="wrap" id="connect"><div class="row"><h2>Как подключить</h2><a href="/api/docs/" class="link">Вся документация →</a></div><div class="box"><div class="tabs" id="tabs"></div><div id="guide"></div></div></section>
+
+<section class="wrap" id="faq"><h2>Частые вопросы</h2>
+
+<details><summary>Чем подписка отличается от оплаты по токенам?</summary><p>У каждого тарифа фиксированная цена и два лимита запросов. Размер контекста и ответа зависит от модели.</p></details>
+
+<details><summary>Как активировать тариф?</summary><p>Выберите тариф и следуйте инструкциям в кабинете. После подтверждения откройте раздел «API-ключи». Автопродления нет.</p></details>
+
+<details><summary>Хранится ли мой код?</summary><p>Шлюз сохраняет время обращения и аккаунт для расчёта лимитов. Текст запроса в базу не записывается. Не отправляйте конфиденциальные данные.</p></details>
+
+<details><summary>Как заменить ключ?</summary><p>Отзовите старый ключ в кабинете и создайте новый. Обновите настройки во всех подключённых клиентах.</p></details>
+
+<details><summary>Где скачать Claude Code?</summary><p><a class="link" href="https://code.claude.com/docs" target="_blank" rel="noopener">Инструкция разработчика ↗</a></p></details>
+
+<details><summary>Нужен ли VPN?</summary><p>Если адрес шлюза доступен из вашей сети, дополнительное подключение не требуется. Доступность зависит от региона и провайдера.</p></details></section></main>
+
+<!--SELLER-->
+
+<dialog id="modal"></dialog><div popover="manual" id="toast"></div>
+<script src="/portal/runtime.js"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/api.js"></script>
+<script src="/assets/app.js"></script>
+<script src="/assets/account.js"></script>
+<script src="/assets/docs.js"></script>
+<script src="/assets/start.js"></script>
+</body></html>

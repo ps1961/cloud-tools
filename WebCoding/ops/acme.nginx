@@ -1,0 +1,6 @@
+server {
+    listen 80;
+    server_name webcoding.live www.webcoding.live api.webcoding.live;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/webcoding-acme; }
+    location / { return 404; }
+}

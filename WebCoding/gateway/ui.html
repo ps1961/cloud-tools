@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebCoding Gateway</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mut:#6b7280;--card:#f4f5f7;--line:#dfe2e8;--acc:#c2410c;--bad:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#15171c;--fg:#e8eaee;--mut:#9aa3b2;--card:#1f232a;--line:#313745;--acc:#fb923c;--bad:#f87171}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:1000px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0 0 12px}h2{font-size:15px;margin:20px 0 8px}
+nav{display:flex;gap:6px;margin-bottom:14px}nav button{flex:0 0 auto}
+button,input,select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+button{cursor:pointer}button.on,button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.row input{flex:1;min-width:200px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.c b{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:500}
+.bar{height:6px;border-radius:3px;background:var(--line);min-width:110px}.bar i{display:block;height:100%;border-radius:3px;background:var(--acc)}.bar i.x{background:var(--bad)}
+small,.m{color:var(--mut)}.err{color:var(--bad)}code,pre{font-family:ui-monospace,monospace;font-size:12px}pre{background:var(--card);padding:8px;border-radius:6px;overflow-x:auto;margin:6px 0}
+.key{border:2px solid var(--acc);padding:8px;border-radius:8px;margin:8px 0;word-break:break-all}[hidden]{display:none}
+</style></head><body><main>
+<h1>WebCoding Gateway</h1>
+<nav><button id="tA" class="on">Admin</button><button id="tU">User</button></nav>
+
+<section id="A">
+ <div class="row"><input id="tok" type="password" placeholder="ADMIN_TOKEN" autocomplete="off"><select id="days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select><button class="p" id="goA">Загрузить</button></div>
+ <div id="aerr" class="err"></div><div id="aout" hidden>
+  <h2>Состояние</h2><div class="grid" id="info"></div>
+  <h2>Последние платежи</h2><div class="w"><table id="payments"></table></div>
+  <h2>Заявки на подписку</h2><div class="w"><table id="orders"></table></div>
+  <h2>Ключи</h2><div class="w"><table id="keys"></table></div>
+  <h2>Расход по ключам и моделям</h2><div class="w"><table id="usage"></table></div>
+  <h2>Новый ключ</h2>
+  <div class="row"><input id="n_name" placeholder="name (напр. user-4821)"><input id="n_team" placeholder="team" value="default"><input id="n_rpm" placeholder="rpm" type="number"><input id="n_m" placeholder="лимит токенов/мес" type="number"><input id="n_w" placeholder="лимит токенов/окно" type="number"><button class="p" id="mk">Создать</button></div>
+  <div id="newkey"></div></div>
+</section>
+
+<section id="U" hidden>
+ <div class="row"><input id="ukey" type="password" placeholder="Ваш ключ gw-..." autocomplete="off"><button class="p" id="goU">Показать</button></div>
+ <div id="uerr" class="err"></div><div id="uout" hidden>
+  <div class="grid" id="me"></div>
+  <h2>Лимиты</h2><div class="grid" id="lim"></div>
+  <h2>Расход за 30 дней</h2><div class="w"><table id="mu"></table></div>
+  <h2>Подключение</h2><p class="m">Claude Desktop: Developer, Configure Third-Party Inference, Gateway.</p>
+  <pre id="conn"></pre></div>
+</section>
+
+<script>
+const $=s=>document.querySelector(s),base=location.hostname==='webcoding.live'?'https://api.webcoding.live':new URL('.',location.href).href.replace(/\/$/,'');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'без лимита':Number(n).toLocaleString('ru-RU'),num=v=>v===''?null:Number(v);
+async function api(p,h,o={}){const r=await fetch(p,{...o,headers:{'content-type':'application/json',...h}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error?.message||('HTTP '+r.status));return d}
+const bar=(u,l)=>l==null?`${fmt(u)} <small>/ без лимита</small>`:`<div class=bar><i class="${u>=l?'x':''}" style="width:${Math.min(100,u/l*100)}%"></i></div><small>${fmt(u)} / ${fmt(l)}</small>`;
+const card=(k,v)=>`<div class=c><b>${esc(k)}</b>${v}</div>`,when=s=>s?new Date(s).toLocaleString('ru-RU'):'—';
+const tbl=(el,head,rows)=>{el.innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+(rows.length?rows.join(''):`<tr><td colspan=${head.length} class=m>нет данных</td></tr>`)};
+function tab(a){$('#A').hidden=!a;$('#U').hidden=a;$('#tA').classList.toggle('on',a);$('#tU').classList.toggle('on',!a)}
+$('#tA').onclick=()=>tab(true);$('#tU').onclick=()=>tab(false);
+
+async function loadA(){const t=$('#tok').value.trim();if(!t)return;const h={'x-admin-token':t};$('#aerr').textContent='';
+ try{const [i,k,u]=await Promise.all([api('admin/info',h),api('admin/keys',h),api('admin/usage?days='+$('#days').value,h)]);
+  $('#info').innerHTML=[['Апстрим',esc(i.upstream)],['База',esc(i.database)],['Redis',i.redis?'да':'нет (лимиты в памяти)'],['Окно лимита',i.window_hours+' ч'],['Потолок max_tokens',fmt(i.max_tokens_cap)],['rpm по умолчанию',i.default_rpm],['Ретраи',i.max_retries],['Ключей (активных)',i.keys_total+' ('+i.keys_active+')'],['Очередь записи usage',i.usage_queue]].map(a=>card(...a)).join('');
+  tbl($('#keys'),['id','name','team','префикс','rpm','месяц','окно '+i.window_hours+' ч','модели','статус',''],k.map(r=>`<tr><td>${r.id}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td><td><code>${esc(r.key_prefix)}…</code></td><td>${r.rpm}</td><td>${bar(r.used_this_month,r.monthly_token_limit)}</td><td>${bar(r.window_used,r.window_token_limit)}</td><td>${r.allowed_models?esc(r.allowed_models.join(', ')):'<small>все</small>'}</td><td>${r.active?'активен':'<span class=err>отозван</span>'}</td><td>${r.active?`<button data-id="${r.id}" class="rv">Отозвать</button>`:''}</td></tr>`));
+  tbl($('#usage'),['ключ','team','модель','запросов','input','output'],u.map(r=>`<tr><td>${esc(r.key_name)}</td><td>${esc(r.team)}</td><td>${esc(r.model)}</td><td>${fmt(r.requests)}</td><td>${fmt(r.input_tokens)}</td><td>${fmt(r.output_tokens)}</td></tr>`));
+  document.querySelectorAll('.rv').forEach(b=>b.onclick=async()=>{if(confirm('Отозвать ключ '+b.dataset.id+'?')){await api('admin/keys/'+b.dataset.id,h,{method:'DELETE'});loadA()}});
+  const orders=await api('admin/requests',h);
+  const bills=await api('admin/payments',h);
+  tbl($('#payments'),['Дата UTC','Счёт','Email','Тариф','₽','Режим','Статус'],bills.map(r=>'<tr>'+[r.date,r.number,r.email,r.tariff,String(r.amount),r.mode,r.state].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'));
+  tbl($('#orders'),['Email','Тариф','Действие'],orders.map((o,n)=>'<tr><td>'+esc(o.email)+'</td><td>'+esc(o.tariff)+'</td><td><button data-n="'+n+'" data-action="approve">Активировать</button> <button data-n="'+n+'" data-action="reject">Отклонить</button></td></tr>'));
+  $('#orders').querySelectorAll('button').forEach(btn=>btn.onclick=async()=>{
+    const order=orders[btn.dataset.n];
+    if(!confirm(btn.textContent+' · '+order.email+' · '+order.tariff+'?'))return;
+    try{await api('admin/requests/'+order.ticket+'/'+btn.dataset.action,h,{method:'POST'});await loadA()}
+    catch(e){$('#aerr').textContent=e.message}
+  });
+  $('#aout').hidden=false;
+ }catch(e){$('#aerr').textContent='Ошибка: '+e.message;$('#aout').hidden=true}}
+$('#goA').onclick=loadA;
+$('#mk').onclick=async()=>{try{const r=await api('admin/keys',{'x-admin-token':$('#tok').value.trim()},{method:'POST',body:JSON.stringify({name:$('#n_name').value,team:$('#n_team').value||'default',rpm:num($('#n_rpm').value),monthly_token_limit:num($('#n_m').value),window_token_limit:num($('#n_w').value)})});
+ $('#newkey').innerHTML=`<div class=key>Ключ (показывается один раз):<br><code>${esc(r.key)}</code></div>`;loadA()}catch(e){$('#newkey').innerHTML=`<span class=err>Ошибка: ${esc(e.message)}</span>`}};
+
+async function loadU(){const k=$('#ukey').value.trim();if(!k)return;$('#uerr').textContent='';
+ try{const m=await api('me',{'x-api-key':k});
+  $('#me').innerHTML=[['Имя',esc(m.name)],['Команда',esc(m.team)],['Префикс ключа',esc(m.key_prefix)+'…'],['Статус',m.active?'активен':'отозван'],['Запросов в минуту',m.rpm],['Модели',m.allowed_models?esc(m.allowed_models.join(', ')):'все']].map(a=>card(...a)).join('');
+  $('#lim').innerHTML=card('Месяц (UTC): использовано',bar(m.used_this_month,m.monthly_token_limit))+card('Месяц: осталось',fmt(m.remaining_tokens))+card('Окно '+m.window_hours+' ч: использовано',bar(m.window_used,m.window_token_limit))+card('Окно: осталось',fmt(m.window_remaining))+(m.window_available_at?card('Лимит окна освободится',when(m.window_available_at)):'');
+  tbl($('#mu'),['модель','запросов','input','output'],m.usage_30d.map(r=>`<tr><td>${esc(r.model)}</td><td>${fmt(r.requests)}</td><td>${fmt(r.input_tokens)}</td><td>${fmt(r.output_tokens)}</td></tr>`));
+  $('#conn').textContent='Gateway base URL: '+base+'\nGateway API key:  (ваш ключ gw-...)\nAuth scheme:      Bearer или x-api-key';
+  $('#uout').hidden=false}catch(e){$('#uerr').textContent='Ошибка: '+e.message;$('#uout').hidden=true}}
+$('#goU').onclick=loadU;
+try{sessionStorage.removeItem('adm')}catch(e){}
+</script></main></body></html>
