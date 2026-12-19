@@ -2,8 +2,12 @@ import datetime as dt
 
 from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, String, text
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.schema import CreateIndex, CreateTable
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+ADVISORY_LOCK_KEY = 8274193  # произвольный ключ для pg_advisory_xact_lock при создании схемы
 
 
 def utcnow() -> dt.datetime:
@@ -53,15 +57,51 @@ class Database:
 
     async def init(self):
         async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(self._create_all)
             await conn.run_sync(self._migrate)
 
     @staticmethod
+    def _create_all(sync_conn):
+        """Создаёт таблицы и индексы по одному, с IF NOT EXISTS, под advisory lock.
+
+        Обычный create_all сначала проверяет наличие таблицы, а потом создаёт её.
+        При параллельном старте нескольких воркеров проверка проходит у всех,
+        и второй CREATE TABLE падает с "already exists" — сервис не поднимается.
+
+        IF NOT EXISTS в Postgres тоже не спасает: составной тип таблицы создаётся
+        отдельным CREATE TYPE, и на нём возникает та же гонка. Поэтому схему
+        создаём под advisory lock: выигравший воркер создаёт объекты, остальные
+        ждут и видят готовую схему.
+        """
+        dialect = sync_conn.dialect.name
+        if dialect == "postgresql":
+            # Блокировка живёт до конца транзакции, поэтому отдельный unlock не нужен.
+            sync_conn.execute(text("SELECT pg_advisory_xact_lock(CAST(:k AS bigint))"),
+                              {"k": ADVISORY_LOCK_KEY})
+        for table in Base.metadata.sorted_tables:
+            sync_conn.execute(CreateTable(table, if_not_exists=True))
+            for index in table.indexes:
+                sync_conn.execute(CreateIndex(index, if_not_exists=True))
+
+    @staticmethod
     def _migrate(sync_conn):
-        """Добавляет колонки, появившиеся после первого запуска (create_all их не добавляет)."""
-        cols = {c["name"] for c in sa_inspect(sync_conn).get_columns("api_keys")}
-        if "window_token_limit" not in cols:
-            sync_conn.execute(text("ALTER TABLE api_keys ADD COLUMN window_token_limit BIGINT"))
+        """Добавляет колонки, появившиеся после первого запуска (create_all их не добавляет).
+
+        Вся проверка и ALTER выполняются в SAVEPOINT. В Postgres неудачный
+        оператор отменяет всю транзакцию, и следующий COMMIT превращается в
+        ROLLBACK: тогда таблицы, только что созданные _create_all, исчезли бы,
+        а init() вернул бы успех с пустой базой. SAVEPOINT откатывает только
+        неудачную часть и оставляет остальную транзакцию рабочей.
+        """
+        nested = sync_conn.begin_nested()
+        try:
+            cols = {c["name"] for c in sa_inspect(sync_conn).get_columns("api_keys")}
+            if "window_token_limit" not in cols:
+                sync_conn.execute(text("ALTER TABLE api_keys ADD COLUMN window_token_limit BIGINT"))
+            nested.commit()
+        except (OperationalError, ProgrammingError):
+            # колонку добавил параллельный воркер, либо проверка не прошла
+            nested.rollback()
 
     async def close(self):
         await self.engine.dispose()

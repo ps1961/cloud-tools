@@ -10,7 +10,8 @@ Group=webcoding
 WorkingDirectory=/opt/webcoding
 EnvironmentFile=/etc/webcoding/webcoding.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/webcoding/.venv/bin/python -m uvicorn gateway.main:create_app --factory --host 127.0.0.1 --port 18081 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Environment=WEB_CODING_WORKERS=1
+ExecStart=/opt/webcoding/.venv/bin/python -m uvicorn gateway.main:create_app --factory --host 127.0.0.1 --port 18081 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log --workers ${WEB_CODING_WORKERS}
 Restart=on-failure
 RestartSec=5
 StateDirectory=webcoding

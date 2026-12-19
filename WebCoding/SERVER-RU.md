@@ -110,3 +110,5 @@ sudo mv /etc/nginx/conf.d/webcoding.conf /etc/nginx/conf.d/webcoding.conf.disabl
 sudo nginx -t && sudo systemctl reload nginx
 sudo systemctl disable --now webcoding
 ~~~
+
+После установки пройдите требования к боевой эксплуатации из PROD-RU.md: Postgres вместо SQLite, Redis при нескольких воркерах, резервное копирование с проверкой восстановления, мониторинг очереди usage и чек-лист приёмки перед приёмом платежей.
