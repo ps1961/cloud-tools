@@ -461,6 +461,118 @@ python3 ops/check.py
 
 ---
 
+## Запуск с командной строки для отладки сайта
+
+Служба systemd удобна для боевой работы, но при правках сайта или
+кабинета проще запустить шлюз вручную в окне терминала: логи и трассировки
+идут прямо на экран, остановка — `Ctrl+C`.
+
+Сборки нет: `frontend/` отдаётся как есть. Поправили HTML/CSS/JS или код в
+`gateway/` — перезапустили процесс и обновили страницу в браузере.
+
+### Вариант 1. Песочница без сети и секретов
+
+`local.py` поднимает шлюз на `127.0.0.1:8080` с отдельной базой
+`local-only.db` и подменяет провайдера мок-сервером: запросы никуда не
+уходят, тарифы активируются сразу, деньги не списываются. Подходит, чтобы
+смотреть вёрстку и работу кабинета.
+
+~~~bash
+cd ~/webcoding-stage/WebCoding
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python local.py
+~~~
+
+Откройте http://127.0.0.1:8080/. Если проект лежит на VPS, пробросьте порт
+через туннель со своего компьютера:
+
+~~~bash
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@IP
+~~~
+
+`local.py` только для отладки: никогда не ставьте его за прокси и не
+открывайте наружу.
+
+### Вариант 2. Настоящий шлюз из исходников, отдельный порт
+
+Нужен боевой путь целиком — проверка входа, Postgres, Redis, оплата.
+Запускайте копию проекта из `~/webcoding-stage/WebCoding` со своим `.env`
+и своим файлом базы, на порту, который не слушает служба. Боевую установку
+в `/opt/webcoding` и её базу это не трогает.
+
+~~~bash
+cd ~/webcoding-stage/WebCoding
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+cp .env.example .env
+nano .env
+~~~
+
+В `.env` обязательны `ANTHROPIC_API_KEY`, `ADMIN_TOKEN` (любая длинная
+случайная строка) и `PORTAL_MODELS`. Для проверки без денежных запросов к
+провайдеру хватит фиктивного ключа и `ANTHROPIC_BASE_URL=http://127.0.0.1:1`
+— кнопку «Тестовый запрос» при этом не нажимайте.
+
+~~~bash
+set -a; . ./.env; set +a
+.venv/bin/python -m uvicorn gateway.main:create_app --factory \
+  --host 127.0.0.1 --port 18083 --proxy-headers --forwarded-allow-ips=127.0.0.1
+~~~
+
+С `--reload` процесс сам перезапускается при изменении `gateway/*.py`
+(полезно для отладки API; статические файлы `frontend/` достаточно
+обновить в браузере):
+
+~~~bash
+.venv/bin/python -m uvicorn gateway.main:create_app --factory \
+  --host 127.0.0.1 --port 18083 --reload
+~~~
+
+Адрес `http://127.0.0.1:18083/` — сайт, `/ui` — админка, `/metrics` — метрики
+с заголовком `X-Admin-Token`. Снаружи порт 18083 не открыт, с компьютера —
+через туннель `ssh -N -L 127.0.0.1:18083:127.0.0.1:18083 user@IP`.
+
+При запуске из репозитория `PORTAL_MODELS='[]'` в `.env.example` открывает
+все модели, а `./gateway.db` в каталоге проекта хранит тестовые данные.
+Не копируйте этот `.env` в `/etc/webcoding/`.
+
+### Вариант 3. Боевой процесс вручную, без systemd
+
+Бывает нужно увидеть логи настоящего процесса с боевой конфигурацией и
+базой. Остановите службу (иначе порт 18081 занят), запустите шлюз в том же
+виде, что и юнит, но в окне терминала, а после отладки верните службу.
+
+~~~bash
+sudo systemctl stop webcoding
+sudo bash -c 'set -a; . /etc/webcoding/webcoding.env; set +a; \
+  cd /opt/webcoding; exec runuser -u webcoding -- env PYTHONUNBUFFERED=1 \
+  /opt/webcoding/.venv/bin/python -m uvicorn gateway.main:create_app --factory \
+  --host 127.0.0.1 --port 18081 --proxy-headers --forwarded-allow-ips=127.0.0.1'
+~~~
+
+Здесь есть доступ-лог и живой вывод приложения. Остановка — `Ctrl+C`;
+затем:
+
+~~~bash
+sudo systemctl start webcoding
+sudo systemctl status webcoding
+~~~
+
+Для правок кода этот вариант не годится: `/opt/webcoding` принадлежит
+root и предназначен только для чтения. Меняйте файлы в репозитории и
+переустанавливайте через `sudo bash ops/install.sh` (раздел «Откат»).
+
+Если нужен только просмотр логов работающей службы — она уже пишет их в
+journald:
+
+~~~bash
+sudo journalctl -u webcoding -f
+sudo journalctl -u webcoding --since "1 hour ago" --no-pager
+~~~
+
+---
+
 ## Откат
 
 Отключить публикацию, не удаляя базу:
