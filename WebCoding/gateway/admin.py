@@ -1,5 +1,6 @@
 import datetime as dt
 import secrets
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -10,17 +11,68 @@ from .errors import GatewayError
 from .limits import BudgetTracker
 from .security import generate_key, hash_key
 
+SESSION_COOKIE = "cloud_session"
 
-def admin_auth(request: Request):
+
+def _same_origin(request: Request) -> bool:
+    """Защита cookie-входа от CSRF: чужие сайты не могут дёргать админку от имени вошедшего."""
+    site = request.headers.get("sec-fetch-site")
+    if site is not None:
+        return site in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    # nginx передаёт Host без порта ($host), поэтому сравниваем имена без портов
+    return urlsplit(origin).hostname == request.headers.get("host", "").split(":")[0]
+
+
+async def admin_session(request: Request) -> str | None:
+    """Email администратора, если запрос несёт сессию портала админа."""
+    from .portal import Session, User  # локальный импорт: portal импортирует admin
+
+    raw = request.cookies.get(SESSION_COOKIE, "")
+    if not raw or not _same_origin(request):
+        return None
+    async with request.app.state.db.session() as s:
+        row = (
+            await s.execute(
+                select(User.email, User.is_admin)
+                .join(Session, Session.uid == User.id)
+                .where(Session.token == hash_key(raw), Session.expires > utcnow())
+            )
+        ).first()
+    if not row:
+        return None
+    return row[0] if row[1] else None
+
+
+def _token_ok(request: Request) -> bool:
     token = request.headers.get("x-admin-token", "")
     auth = request.headers.get("authorization", "")
     if not token and auth.lower().startswith("bearer "):
         token = auth[7:].strip()
-    if not token or not secrets.compare_digest(token, request.app.state.settings.admin_token):
-        raise GatewayError(401, "authentication_error", "Invalid admin token")
+    return bool(token) and secrets.compare_digest(token, request.app.state.settings.admin_token)
+
+
+async def admin_auth(request: Request):
+    """Доступ к админке: по ADMIN_TOKEN или по сессии пользователя с ролью админа."""
+    if _token_ok(request):
+        return
+    if await admin_session(request):
+        return
+    raise GatewayError(401, "authentication_error", "Invalid admin token")
 
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(admin_auth)])
+
+
+@router.get("/session")
+async def admin_whoami(request: Request):
+    """Кто вошёл в админку: email сессии портала или признак входа по токену."""
+    if _token_ok(request):
+        email = await admin_session(request)
+        return {"token": True, "email": email}
+    return {"token": False, "email": await admin_session(request)}
 
 
 class KeyCreate(BaseModel):

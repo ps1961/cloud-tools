@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = Field(min_length=1)
     anthropic_base_url: str = "https://api.anthropic.com"
     admin_token: str = Field(min_length=1)
+    # Эти пользователи портала получают доступ к админке (по входу email+пароль).
+    # Первый администратор создаётся отсюда; дальше админов добавляют в панели /ui.
+    admin_emails: list[str] = ["pavel.shtemenko@gmail.com"]
     database_url: str = "sqlite+aiosqlite:///./gateway.db"
     redis_url: str | None = None
 

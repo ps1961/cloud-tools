@@ -2,7 +2,7 @@ import datetime as dt
 
 from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, String, text
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import NoSuchTableError, OperationalError, ProgrammingError
 from sqlalchemy.schema import CreateIndex, CreateTable
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -93,15 +93,22 @@ class Database:
         а init() вернул бы успех с пустой базой. SAVEPOINT откатывает только
         неудачную часть и оставляет остальную транзакцию рабочей.
         """
-        nested = sync_conn.begin_nested()
-        try:
-            cols = {c["name"] for c in sa_inspect(sync_conn).get_columns("api_keys")}
-            if "window_token_limit" not in cols:
-                sync_conn.execute(text("ALTER TABLE api_keys ADD COLUMN window_token_limit BIGINT"))
-            nested.commit()
-        except (OperationalError, ProgrammingError):
-            # колонку добавил параллельный воркер, либо проверка не прошла
-            nested.rollback()
+        for table, column, sql in (
+            ("api_keys", "window_token_limit",
+             "ALTER TABLE api_keys ADD COLUMN window_token_limit BIGINT"),
+            ("portal_users", "is_admin",
+             "ALTER TABLE portal_users ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT FALSE"),
+        ):
+            # одна миграция — один SAVEPOINT: сбой одной не мешает остальным
+            nested = sync_conn.begin_nested()
+            try:
+                cols = {c["name"] for c in sa_inspect(sync_conn).get_columns(table)}
+                if column not in cols:
+                    sync_conn.execute(text(sql))
+                nested.commit()
+            except (OperationalError, ProgrammingError, NoSuchTableError):
+                # колонку добавил параллельный воркер, либо проверка не прошла
+                nested.rollback()
 
     async def close(self):
         await self.engine.dispose()

@@ -74,7 +74,7 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
 
     @app.get("/metrics")
     async def metrics(request: Request):
-        admin_auth(request)
+        await admin_auth(request)
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app

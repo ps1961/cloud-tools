@@ -21,7 +21,9 @@ small,.m{color:var(--mut)}.err{color:var(--bad)}code,pre{font-family:ui-monospac
 <nav><button id="tA" class="on">Admin</button><button id="tU">User</button></nav>
 
 <section id="A">
- <div class="row"><input id="tok" type="password" placeholder="ADMIN_TOKEN" autocomplete="off"><select id="days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select><button class="p" id="goA">Загрузить</button></div>
+ <div class="row" id="loginRow"><input id="lemail" type="email" placeholder="Email администратора" autocomplete="username"><input id="lpass" type="password" placeholder="Пароль" autocomplete="current-password"><button class="p" id="goL">Войти</button></div>
+ <div class="row"><input id="tok" type="password" placeholder="или ADMIN_TOKEN" autocomplete="off"><select id="days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select><button class="p" id="goA">Загрузить</button></div>
+ <div id="who" class="m"></div>
  <div id="aerr" class="err"></div><div id="aout" hidden>
   <h2>Состояние</h2><div class="grid" id="info"></div>
   <h2>Последние платежи</h2><div class="w"><table id="payments"></table></div>
@@ -30,7 +32,10 @@ small,.m{color:var(--mut)}.err{color:var(--bad)}code,pre{font-family:ui-monospac
   <h2>Расход по ключам и моделям</h2><div class="w"><table id="usage"></table></div>
   <h2>Новый ключ</h2>
   <div class="row"><input id="n_name" placeholder="name (напр. user-4821)"><input id="n_team" placeholder="team" value="default"><input id="n_rpm" placeholder="rpm" type="number"><input id="n_m" placeholder="лимит токенов/мес" type="number"><input id="n_w" placeholder="лимит токенов/окно" type="number"><button class="p" id="mk">Создать</button></div>
-  <div id="newkey"></div></div>
+  <div id="newkey"></div>
+  <h2>Администраторы</h2>
+  <p class="m">Добавляйте администраторов из зарегистрированных пользователей. Администратор входит в панель по своему email и паролю.</p>
+  <div class="w"><table id="admins"></table></div></div>
 </section>
 
 <section id="U" hidden>
@@ -48,13 +53,16 @@ const $=s=>document.querySelector(s),base=location.hostname==='webcoding.live'?'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null?'без лимита':Number(n).toLocaleString('ru-RU'),num=v=>v===''?null:Number(v);
 async function api(p,h,o={}){const r=await fetch(p,{...o,headers:{'content-type':'application/json',...h}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error?.message||('HTTP '+r.status));return d}
+// Режим входа: ADMIN_TOKEN (заголовок) или сессия администратора (cookie портала).
+const ah=()=>{const t=$('#tok').value.trim();return t?{'x-admin-token':t}:{}};
 const bar=(u,l)=>l==null?`${fmt(u)} <small>/ без лимита</small>`:`<div class=bar><i class="${u>=l?'x':''}" style="width:${Math.min(100,u/l*100)}%"></i></div><small>${fmt(u)} / ${fmt(l)}</small>`;
 const card=(k,v)=>`<div class=c><b>${esc(k)}</b>${v}</div>`,when=s=>s?new Date(s).toLocaleString('ru-RU'):'—';
 const tbl=(el,head,rows)=>{el.innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+(rows.length?rows.join(''):`<tr><td colspan=${head.length} class=m>нет данных</td></tr>`)};
 function tab(a){$('#A').hidden=!a;$('#U').hidden=a;$('#tA').classList.toggle('on',a);$('#tU').classList.toggle('on',!a)}
 $('#tA').onclick=()=>tab(true);$('#tU').onclick=()=>tab(false);
 
-async function loadA(){const t=$('#tok').value.trim();if(!t)return;const h={'x-admin-token':t};$('#aerr').textContent='';
+async function loadA(silent){const h=ah();if(!$('#tok').value.trim()){try{const s=await api('admin/session');$('#who').textContent='Вы вошли как '+s.email+(s.token?' (и по ADMIN_TOKEN)':'');if(!s.email&&!s.token)return}catch(e){if(!silent)$('#aerr').textContent=e.message;return}}
+ else $('#who').textContent='';$('#aerr').textContent='';
  try{const [i,k,u]=await Promise.all([api('admin/info',h),api('admin/keys',h),api('admin/usage?days='+$('#days').value,h)]);
   $('#info').innerHTML=[['Апстрим',esc(i.upstream)],['База',esc(i.database)],['Redis',i.redis?'да':'нет (лимиты в памяти)'],['Окно лимита',i.window_hours+' ч'],['Потолок max_tokens',fmt(i.max_tokens_cap)],['rpm по умолчанию',i.default_rpm],['Ретраи',i.max_retries],['Ключей (активных)',i.keys_total+' ('+i.keys_active+')'],['Очередь записи usage',i.usage_queue]].map(a=>card(...a)).join('');
   tbl($('#keys'),['id','name','team','префикс','rpm','месяц','окно '+i.window_hours+' ч','модели','статус',''],k.map(r=>`<tr><td>${r.id}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td><td><code>${esc(r.key_prefix)}…</code></td><td>${r.rpm}</td><td>${bar(r.used_this_month,r.monthly_token_limit)}</td><td>${bar(r.window_used,r.window_token_limit)}</td><td>${r.allowed_models?esc(r.allowed_models.join(', ')):'<small>все</small>'}</td><td>${r.active?'активен':'<span class=err>отозван</span>'}</td><td>${r.active?`<button data-id="${r.id}" class="rv">Отозвать</button>`:''}</td></tr>`));
@@ -70,10 +78,26 @@ async function loadA(){const t=$('#tok').value.trim();if(!t)return;const h={'x-a
     try{await api('admin/requests/'+order.ticket+'/'+btn.dataset.action,h,{method:'POST'});await loadA()}
     catch(e){$('#aerr').textContent=e.message}
   });
+  const users=await api('admin/users',h);
+  tbl($('#admins'),['Email','Тариф','Статус','Администратор',''],users.map(r=>`<tr><td>${esc(r.email)}</td><td>${r.plan>=0?['Пробный','PRO','MAX','ULTRA'][r.plan]:'—'}</td><td>${r.active?'активна':'—'}</td><td>${r.is_admin?'да':'нет'}</td><td><button class="ad" data-email="${esc(r.email)}" data-admin="${r.is_admin?'0':'1'}">${r.is_admin?'Снять админа':'Сделать админом'}</button></td></tr>`));
+  $('#admins').querySelectorAll('button.ad').forEach(btn=>btn.onclick=async()=>{
+    const make=btn.dataset.admin==='1';
+    if(!confirm((make?'Выдать доступ к админке ':'Снять доступ к админке ')+btn.dataset.email+'?'))return;
+    try{await api('admin/admins',h,{method:'POST',body:JSON.stringify({email:btn.dataset.email,admin:make})});await loadA()}
+    catch(e){$('#aerr').textContent=e.message}
+  });
   $('#aout').hidden=false;
  }catch(e){$('#aerr').textContent='Ошибка: '+e.message;$('#aout').hidden=true}}
-$('#goA').onclick=loadA;
-$('#mk').onclick=async()=>{try{const r=await api('admin/keys',{'x-admin-token':$('#tok').value.trim()},{method:'POST',body:JSON.stringify({name:$('#n_name').value,team:$('#n_team').value||'default',rpm:num($('#n_rpm').value),monthly_token_limit:num($('#n_m').value),window_token_limit:num($('#n_w').value)})});
+$('#goL').onclick=async()=>{
+  const email=$('#lemail').value.trim(),pass=$('#lpass').value;
+  if(!email||!pass)return; $('#aerr').textContent='';
+  try{const r=await fetch('portal/auth',{method:'POST',credentials:'include',headers:{'content-type':'application/json','x-cloud-client':'portal'},body:JSON.stringify({email,pass,admin:true})});
+   const d=await r.json().catch(()=>({})); if(!r.ok)throw new Error(d.error?.message||('HTTP '+r.status));
+   $('#tok').value=''; $('#lpass').value=''; await loadA();
+  }catch(e){$('#aerr').textContent='Ошибка входа: '+e.message;$('#aout').hidden=true}
+};
+$('#goA').onclick=()=>loadA(false);
+$('#mk').onclick=async()=>{try{const r=await api('admin/keys',ah(),{method:'POST',body:JSON.stringify({name:$('#n_name').value,team:$('#n_team').value||'default',rpm:num($('#n_rpm').value),monthly_token_limit:num($('#n_m').value),window_token_limit:num($('#n_w').value)})});
  $('#newkey').innerHTML=`<div class=key>Ключ (показывается один раз):<br><code>${esc(r.key)}</code></div>`;loadA()}catch(e){$('#newkey').innerHTML=`<span class=err>Ошибка: ${esc(e.message)}</span>`}};
 
 async function loadU(){const k=$('#ukey').value.trim();if(!k)return;$('#uerr').textContent='';
@@ -85,4 +109,6 @@ async function loadU(){const k=$('#ukey').value.trim();if(!k)return;$('#uerr').t
   $('#uout').hidden=false}catch(e){$('#uerr').textContent='Ошибка: '+e.message;$('#uout').hidden=true}}
 $('#goU').onclick=loadU;
 try{sessionStorage.removeItem('adm')}catch(e){}
+// Если браузер уже вошёл администратором (cookie сессии портала) — подгружаем панель сразу.
+loadA(true);
 </script></main></body></html>

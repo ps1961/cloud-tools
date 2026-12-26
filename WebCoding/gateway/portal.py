@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update, delete, func, Index, ForeignKey
+from sqlalchemy import select, update, delete, func, Index, ForeignKey, Boolean, false
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 from starlette.concurrency import run_in_threadpool
@@ -37,6 +37,7 @@ class User(Base):
     expires: Mapped[dt.datetime | None]
     pending: Mapped[int | None]
     ticket: Mapped[str | None] = mapped_column(unique=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Session(Base):
@@ -162,7 +163,10 @@ def derive(password, salt):
 async def auth(request: Request, response: Response, body: dict):
     st = request.app.state
     ip = request.client.host if request.client else "unknown"
-    if not (await st.limiter.check("portal:" + hash_key(ip), 15))[0]:
+    # Лимит входа — отдельно для обычного входа и для входа в админку,
+    # чтобы подбор пароля админа не тратил общий лимит пользователя.
+    scope = "admin-login:" if body.get("admin") is True else "portal:"
+    if not (await st.limiter.check(scope + hash_key(ip), 15))[0]:
         fail(429, "Слишком много попыток. Повторите через минуту")
     email = str(body.get("email", "")).lower().strip()
     password = body.get("pass")
@@ -188,6 +192,15 @@ async def auth(request: Request, response: Response, body: dict):
                 fail(409, "Адрес занят")
         elif not user or not secrets.compare_digest(user.password, digest):
             fail(401, "Проверьте email и пароль")
+        else:
+            # первичный администратор из ADMIN_EMAILS назначается, только пока
+            # администраторов нет вовсе; дальше админов добавляют в панели
+            if not user.is_admin and email in {e.lower().strip() for e in st.settings.admin_emails}:
+                admins = await s.scalar(select(func.count()).select_from(User).where(User.is_admin.is_(True)))
+                if not admins:
+                    user.is_admin = True
+            if body.get("admin") is True and not user.is_admin:
+                fail(403, "Нет доступа к админке")
         raw = secrets.token_urlsafe(32)
         await s.execute(
             delete(Session).where(
@@ -409,6 +422,46 @@ async def requests_list(request: Request):
             )
             for u in users
         ]
+
+
+@router.get("/admin/users", dependencies=[Depends(admin_auth)])
+async def admin_users(request: Request):
+    """Пользователи портала для управления администраторами."""
+    async with request.app.state.db.session() as s:
+        users = (await s.scalars(select(User).order_by(User.id))).all()
+    return [
+        dict(
+            id=u.id,
+            email=u.email,
+            plan=u.plan,
+            active=bool(active(u)),
+            is_admin=bool(u.is_admin),
+        )
+        for u in users
+    ]
+
+
+class AdminGrant(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    admin: bool = True
+
+
+@router.post("/admin/admins", dependencies=[Depends(admin_auth)])
+async def set_admin(request: Request, body: AdminGrant):
+    """Назначить или снять администратора среди зарегистрированных пользователей."""
+    email = body.email.lower().strip()
+    async with request.app.state.db.session.begin() as s:
+        u = await s.scalar(select(User).where(User.email == email))
+        if not u:
+            fail(404, "Пользователь не найден")
+        if not body.admin and u.is_admin:
+            left = await s.scalar(
+                select(func.count()).select_from(User).where(User.is_admin.is_(True), User.id != u.id)
+            )
+            if not left:
+                fail(409, "Последнего администратора нельзя снять")
+        u.is_admin = body.admin
+    return {"email": email, "admin": body.admin}
 
 
 @router.post("/admin/requests/{ticket}/{decision}", dependencies=[Depends(admin_auth)])
