@@ -89,7 +89,7 @@ async def send_upstream(request: Request, method: str, path: str, content: bytes
         headers["content-type"] = "application/json"
     if beta := request.headers.get("anthropic-beta"):
         headers["anthropic-beta"] = beta
-    url = s.anthropic_base_url.rstrip("/") + path
+    url = (await st.secrets.base_url()).rstrip("/") + path
 
     attempt = 0
     while True:

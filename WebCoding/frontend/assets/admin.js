@@ -85,6 +85,12 @@ async function renderAdmin(rev) {
     '<input id="admTok" type="password" placeholder="новый токен, от 16 символов" autocomplete="off">' +
     '<button id="admTokSet">Сохранить</button>' +
     '<button id="admTokClear" class="light">Вернуть из env</button></div>' +
+    '<div class="row adm-row"><b style="flex:1 1 100%">Адрес API провайдера (ANTHROPIC_BASE_URL)</b>' +
+    '<span id="admBaseState" style="flex:1 1 100%"></span>' +
+    '<input id="admBase" type="url" placeholder="https://api.anthropic.com" autocomplete="off" style="min-width:260px">' +
+    '<button id="admBaseSet">Сохранить</button>' +
+    '<button id="admBaseClear" class="light">Вернуть из env</button></div>' +
+    '<div class="row"><button id="admCheckUp">Проверить подключение к провайдеру</button></div>' +
     '<div id="admSecMsg"></div></div>' +
     '<div class="pane table"><h3>Администраторы</h3><p class="hint">Доступ к админке получают зарегистрированные пользователи. Войдя в кабинет, администратор увидит этот раздел в меню.</p><div id="admUsers"></div></div>';
 
@@ -212,6 +218,11 @@ async function renderAdmin(rev) {
           (s.provider.source === "db" ? "база (админка)" : "файл окружения") +
           (s.provider.updated_at ? " · изменён " + date(s.provider.updated_at, true) + " МСК" : "")
         : "<span class='danger'>не задан</span>");
+    $("admBaseState").innerHTML =
+      "Адрес API: <code>" + esc(s.base_url.value) + "</code> · источник — " +
+      (s.base_url.source === "db" ? "база (админка)" : "файл окружения") +
+      (s.base_url.is_default ? " (прямой Anthropic)" : " (прокси)") +
+      (s.base_url.updated_at ? " · изменён " + date(s.base_url.updated_at, true) + " МСК" : "");
     $("admTokState").innerHTML =
       "ADMIN_TOKEN: источник — " +
       (s.admin_token.source === "db" ? "база (админка)" : "файл окружения") +
@@ -238,6 +249,36 @@ async function renderAdmin(rev) {
   $("admProvClear").onclick = async () => {
     if (!confirm("Убрать ключ провайдера из базы и вернуть значение из файла окружения?")) return;
     await secCall("/admin/settings/provider", { method: "DELETE" }, "Ключ провайдера снова берётся из файла окружения.");
+  };
+  $("admBaseSet").onclick = async () => {
+    const v = $("admBase").value.trim();
+    if (!v) return;
+    $("admBase").value = "";
+    await secCall("/admin/settings/base-url", { method: "POST", body: JSON.stringify({ value: v }) }, "Адрес API сохранён. Проверьте подключение к провайдеру.");
+  };
+  $("admBaseClear").onclick = async () => {
+    if (!confirm("Убрать адрес API из базы и вернуть значение из файла окружения?")) return;
+    await secCall("/admin/settings/base-url", { method: "DELETE" }, "Адрес API снова берётся из файла окружения.");
+  };
+  $("admCheckUp").onclick = async () => {
+    $("admSecMsg").innerHTML = "<p class='hint'>Проверяю…</p>";
+    try {
+      const r = await admFetch("/admin/check-upstream");
+      if (r.ok) {
+        $("admSecMsg").innerHTML =
+          "<p class='hint'>Провайдер доступен: <code>" + esc(r.upstream || "") + "</code>, моделей: " +
+          (r.models || []).length + ". " +
+          (r.models ? "Доступные модели: " + esc(r.models.slice(0, 12).join(", ")) + (r.models.length > 12 ? " …" : "") : "") +
+          "</p>";
+      } else {
+        $("admSecMsg").innerHTML =
+          "<p class='danger'>Провайдер недоступен: " +
+          esc(r.provider_status ? "HTTP " + r.provider_status : r.reason || "нет ответа") +
+          (r.upstream ? " · " + esc(r.upstream) : "") + "</p>";
+      }
+    } catch (e) {
+      $("admSecMsg").innerHTML = "<p class='danger'>Ошибка: " + esc(e.message) + "</p>";
+    }
   };
   $("admTokSet").onclick = async () => {
     const v = $("admTok").value.trim();

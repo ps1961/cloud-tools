@@ -121,7 +121,9 @@ def test_provider_check(tmp_path):
         assert c.get(path).status_code==401 and not seen
         result=c.get(path,headers=admin).json()
         assert result["ok"] and result["test_model_listed"]
-        assert c.get(path,headers=admin).json()=={"ok":False,"provider_status":401}
+        failed=c.get(path,headers=admin).json()
+        assert failed["ok"] is False and failed["provider_status"]==401
+        assert failed["upstream"]=="https://api.anthropic.com"
         assert seen==[("GET","/v1/models")]*2
 
 

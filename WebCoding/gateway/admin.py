@@ -200,7 +200,7 @@ async def info(request: Request):
         total = (await s.execute(select(func.count()).select_from(ApiKey))).scalar_one()
         active = (await s.execute(select(func.count()).select_from(ApiKey).where(ApiKey.active.is_(True)))).scalar_one()
     return {
-        "upstream": cfg.anthropic_base_url, "database": st.db.engine.dialect.name, "redis": cfg.redis_url is not None,
+        "upstream": await st.secrets.base_url(), "database": st.db.engine.dialect.name, "redis": cfg.redis_url is not None,
         "window_hours": cfg.window_hours, "max_tokens_cap": cfg.max_tokens_cap, "default_rpm": cfg.default_rpm,
         "max_retries": cfg.max_retries, "keys_total": total, "keys_active": active, "usage_queue": st.recorder.q.qsize(),
     }
@@ -269,23 +269,22 @@ async def check_upstream(request: Request):
     if st.sandbox:
         return {"ok": False, "reason": "local_simulation"}
     cfg = st.settings
-    if cfg.anthropic_base_url.rstrip("/") != "https://api.anthropic.com":
-        return {"ok": False, "reason": "custom_upstream_not_checked"}
+    base = (await st.secrets.base_url()).rstrip("/")
     try:
         key = await st.secrets.provider_key()
         res = await st.client.get(
-            "https://api.anthropic.com/v1/models?limit=100",
+            base + "/v1/models?limit=100",
             headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
             timeout=12, follow_redirects=False,
         )
         if res.status_code != 200:
-            return {"ok": False, "provider_status": res.status_code}
+            return {"ok": False, "provider_status": res.status_code, "upstream": base}
         data = res.json()
-        ids = [row["id"] for row in data["data"] if isinstance(row.get("id"),str)]
-        return {"ok": bool(ids), "provider_status": 200, "models": ids,
+        ids = [row["id"] for row in data["data"] if isinstance(row.get("id"), str)]
+        return {"ok": bool(ids), "provider_status": 200, "upstream": base, "models": ids,
                 "more": bool(data.get("has_more")), "test_model_listed": cfg.portal_test_model in ids}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-        return {"ok":False, "reason":"connection_or_format_error"}
+        return {"ok": False, "reason": "connection_or_format_error", "upstream": base}
 
 
 class SecretIn(BaseModel):
@@ -330,4 +329,23 @@ async def set_admin_token(request: Request, body: SecretIn):
 async def clear_admin_token(request: Request):
     """Вернуть ADMIN_TOKEN из файла окружения."""
     await request.app.state.secrets.clear("admin_token_sha256")
+    return await request.app.state.secrets.describe()
+
+
+@router.post("/settings/base-url")
+async def set_base_url(request: Request, body: SecretIn):
+    """Сохранить адрес API провайдера/прокси (ANTHROPIC_BASE_URL) в базе."""
+    from .secrets import clean_base_url
+    try:
+        value = clean_base_url(body.value)
+    except ValueError as exc:
+        raise GatewayError(400, "invalid_request_error", str(exc))
+    await request.app.state.secrets.set("anthropic_base_url", value)
+    return await request.app.state.secrets.describe()
+
+
+@router.delete("/settings/base-url")
+async def clear_base_url(request: Request):
+    """Вернуть адрес API из файла окружения (по умолчанию https://api.anthropic.com)."""
+    await request.app.state.secrets.clear("anthropic_base_url")
     return await request.app.state.secrets.describe()
