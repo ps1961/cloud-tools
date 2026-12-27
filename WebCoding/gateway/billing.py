@@ -111,6 +111,7 @@ async def orders(request: Request,uid:int=Depends(current)):
         return [details(r) for r in rows]
 
 
+@router.get("/portal/admin/payments",dependencies=[Depends(guard),Depends(admin_auth)])
 @router.get("/admin/payments",dependencies=[Depends(admin_auth)])
 async def payments(request:Request,review:bool=False):
     async with request.app.state.db.session() as s:

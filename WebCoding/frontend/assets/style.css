@@ -1107,3 +1107,4 @@ kbd {
 .accept{display:block;font-size:14px;line-height:1.55;margin-top:18px}
 .accept input{width:auto;margin:0 6px 0 0;accent-color:var(--b)}
 #ordersList{margin-top:24px}
+.adm-row{flex-wrap:wrap}.adm-row input{width:auto;min-width:130px;flex:1 1 130px;padding:11px 13px}

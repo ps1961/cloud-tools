@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
@@ -61,6 +61,8 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
     app.add_exception_handler(GatewayError, gateway_error_handler)
     app.include_router(proxy.router)
     app.include_router(admin.router)
+    # тот же admin-API для панели внутри кабинета: /portal/admin/* с guard портала
+    app.include_router(admin.router, prefix="/portal", dependencies=[Depends(portal.guard)])
     app.include_router(ui.router)
     app.state.sandbox = False
     app.include_router(portal.router)

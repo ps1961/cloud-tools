@@ -145,3 +145,35 @@ def test_migration_adds_is_admin(tmp_path):
 
     cols, cols_k = asyncio.run(run())
     assert "is_admin" in cols and "window_token_limit" in cols_k
+
+
+def test_portal_me_exposes_is_admin(ctx):
+    c, _ = ctx
+    register(c, "owner@example.test")
+    register(c, "user@example.test")
+    assert c.post("/portal/me").json()["is_admin"] is False
+    login(c, "owner@example.test", admin=True)
+    assert c.post("/portal/me").json()["is_admin"] is True
+    login(c, "user@example.test")
+    assert c.post("/portal/me").json()["is_admin"] is False
+
+
+def test_portal_admin_api_requires_admin_and_guard(ctx):
+    c, _ = ctx
+    register(c, "owner@example.test")
+    register(c, "user@example.test")
+    login(c, "user@example.test")
+    for path in ["/portal/admin/info", "/portal/admin/keys", "/portal/admin/users",
+                 "/portal/admin/requests", "/portal/admin/payments"]:
+        assert c.get(path).status_code == 401, path
+    login(c, "owner@example.test", admin=True)
+    assert c.get("/portal/admin/info").status_code == 200
+    assert c.get("/portal/admin/users").status_code == 200
+    assert c.get("/portal/admin/keys").status_code == 200
+    assert c.get("/portal/admin/payments").status_code == 200
+    # без заголовка x-cloud-client (guard) запрос отклоняется, даже у админа
+    r = c.get("/portal/admin/info", headers={"x-cloud-client": ""})
+    assert r.status_code == 403
+    # и с чужого сайта тоже
+    r = c.get("/portal/admin/info", headers={"sec-fetch-site": "cross-site"})
+    assert r.status_code in (401, 403)

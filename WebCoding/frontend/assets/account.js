@@ -47,13 +47,17 @@ async function panel() {
     auth(false);
     return;
   }
-  let active = tabs.find((t) => t[0] === location.hash.slice(1)) || tabs[0],
+  // Пункт «Админка» виден только администраторам (признак приходит из /portal/me).
+  const list = me.is_admin
+    ? tabs.concat([["admin", "Админка", "M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8M4 21c0-4 4-6 8-6s8 2 8 6"]])
+    : tabs;
+  let active = list.find((t) => t[0] === location.hash.slice(1)) || list[0],
     p = plans[me.plan],
     max = me.plan === 3 ? 10 : 1;
   document.title = active[1] + " · WebCoding";
   main.innerHTML =
     '<aside><div class="side">' +
-    tabs
+    list
       .map(
         ([id, n, d]) =>
           '<a class="' +
@@ -87,6 +91,9 @@ async function panel() {
       ? "Лимит начнёт восстанавливаться · " + date(next, true) + " МСК"
       : "") +
     "</small></div>";
+  if (active[0] === "admin") {
+    return renderAdmin(rev);
+  }
   if (active[0] === "plan") {
     $("body").innerHTML =
       '<div class="pane overview"><div><small>МОЯ ПОДПИСКА</small><h3>' +

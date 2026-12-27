@@ -275,6 +275,7 @@ async def me(request: Request, uid: int = Depends(current)):
         ).one()
         return dict(
             email=u.email,
+            is_admin=bool(u.is_admin),
             active=bool(active(u)),
             plan=u.plan,
             trial=u.plan >= 0,
@@ -409,6 +410,7 @@ async def checkout(request: Request, body: Choice, uid: int = Depends(current)):
     return {"pending": not st.sandbox}
 
 
+@router.get("/portal/admin/requests", dependencies=[Depends(guard), Depends(admin_auth)])
 @router.get("/admin/requests", dependencies=[Depends(admin_auth)])
 async def requests_list(request: Request):
     async with request.app.state.db.session() as s:
@@ -424,6 +426,7 @@ async def requests_list(request: Request):
         ]
 
 
+@router.get("/portal/admin/users", dependencies=[Depends(guard), Depends(admin_auth)])
 @router.get("/admin/users", dependencies=[Depends(admin_auth)])
 async def admin_users(request: Request):
     """Пользователи портала для управления администраторами."""
@@ -446,6 +449,7 @@ class AdminGrant(BaseModel):
     admin: bool = True
 
 
+@router.post("/portal/admin/admins", dependencies=[Depends(guard), Depends(admin_auth)])
 @router.post("/admin/admins", dependencies=[Depends(admin_auth)])
 async def set_admin(request: Request, body: AdminGrant):
     """Назначить или снять администратора среди зарегистрированных пользователей."""
@@ -464,6 +468,7 @@ async def set_admin(request: Request, body: AdminGrant):
     return {"email": email, "admin": body.admin}
 
 
+@router.post("/portal/admin/requests/{ticket}/{decision}", dependencies=[Depends(guard), Depends(admin_auth)])
 @router.post("/admin/requests/{ticket}/{decision}", dependencies=[Depends(admin_auth)])
 async def decide(ticket: str, decision: str, request: Request):
     st = request.app.state
