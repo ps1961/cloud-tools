@@ -34,15 +34,16 @@ const admStat = (k, v) =>
 
 async function renderAdmin(rev) {
   $("body").innerHTML = '<div class="pane table"><p class="hint">Загрузка…</p></div>';
-  let info, keys, usage, orders, bills, users;
+  let info, keys, usage, orders, bills, users, secrets;
   try {
-    [info, keys, usage, orders, bills, users] = await Promise.all([
+    [info, keys, usage, orders, bills, users, secrets] = await Promise.all([
       admFetch("/admin/info"),
       admFetch("/admin/keys"),
       admFetch("/admin/usage?days=30"),
       admFetch("/admin/requests"),
       admFetch("/admin/payments"),
       admFetch("/admin/users"),
+      admFetch("/admin/settings"),
     ]);
   } catch (e) {
     if (rev !== seq) return;
@@ -72,6 +73,19 @@ async function renderAdmin(rev) {
     '<input id="admMonth" placeholder="лимит токенов/мес" type="number" min="1">' +
     '<input id="admWindow" placeholder="лимит токенов/окно" type="number" min="1">' +
     '<button id="admMk">Создать</button></div><div id="admNewKey"></div></div>' +
+    '<div class="pane table"><h3>Ключи доступа</h3>' +
+    '<p class="hint">Значения хранятся в базе и не показываются целиком. Если очистить ключ, снова действует значение из файла окружения.</p>' +
+    '<div class="row adm-row"><b style="flex:1 1 100%">Ключ Claude Platform (ANTHROPIC_API_KEY)</b>' +
+    '<span id="admProvState" style="flex:1 1 100%"></span>' +
+    '<input id="admProv" type="password" placeholder="sk-ant-api03-..." autocomplete="off">' +
+    '<button id="admProvSet">Сохранить</button>' +
+    '<button id="admProvClear" class="light">Вернуть из env</button></div>' +
+    '<div class="row adm-row"><b style="flex:1 1 100%">Админский токен (ADMIN_TOKEN)</b>' +
+    '<span id="admTokState" style="flex:1 1 100%"></span>' +
+    '<input id="admTok" type="password" placeholder="новый токен, от 16 символов" autocomplete="off">' +
+    '<button id="admTokSet">Сохранить</button>' +
+    '<button id="admTokClear" class="light">Вернуть из env</button></div>' +
+    '<div id="admSecMsg"></div></div>' +
     '<div class="pane table"><h3>Администраторы</h3><p class="hint">Доступ к админке получают зарегистрированные пользователи. Войдя в кабинет, администратор увидит этот раздел в меню.</p><div id="admUsers"></div></div>';
 
   $("admOrders").innerHTML = table(
@@ -188,6 +202,52 @@ async function renderAdmin(rev) {
     } catch (e) {
       $("admNewKey").innerHTML = '<p class="danger">Ошибка: ' + esc(e.message) + "</p>";
     }
+  };
+
+  const showSecret = (s) => {
+    $("admProvState").innerHTML =
+      "Ключ провайдера: " +
+      (s.provider.set
+        ? "<code>" + esc(s.provider.preview) + "</code> · источник: " +
+          (s.provider.source === "db" ? "база (админка)" : "файл окружения") +
+          (s.provider.updated_at ? " · изменён " + date(s.provider.updated_at, true) + " МСК" : "")
+        : "<span class='danger'>не задан</span>");
+    $("admTokState").innerHTML =
+      "ADMIN_TOKEN: источник — " +
+      (s.admin_token.source === "db" ? "база (админка)" : "файл окружения") +
+      (s.admin_token.updated_at ? " · изменён " + date(s.admin_token.updated_at, true) + " МСК" : "") +
+      ". После смены токена старый перестаёт работать (при нескольких воркерах — в пределах нескольких секунд).";
+  };
+  showSecret(secrets);
+  const secCall = async (path, opts, okMsg) => {
+    $("admSecMsg").innerHTML = "";
+    try {
+      const s = await admFetch(path, opts);
+      showSecret(s);
+      $("admSecMsg").innerHTML = '<p class="hint">' + okMsg + "</p>";
+    } catch (e) {
+      $("admSecMsg").innerHTML = '<p class="danger">Ошибка: ' + esc(e.message) + "</p>";
+    }
+  };
+  $("admProvSet").onclick = async () => {
+    const v = $("admProv").value.trim();
+    if (!v) return;
+    $("admProv").value = "";
+    await secCall("/admin/settings/provider", { method: "POST", body: JSON.stringify({ value: v }) }, "Ключ провайдера сохранён.");
+  };
+  $("admProvClear").onclick = async () => {
+    if (!confirm("Убрать ключ провайдера из базы и вернуть значение из файла окружения?")) return;
+    await secCall("/admin/settings/provider", { method: "DELETE" }, "Ключ провайдера снова берётся из файла окружения.");
+  };
+  $("admTokSet").onclick = async () => {
+    const v = $("admTok").value.trim();
+    if (!v) return;
+    $("admTok").value = "";
+    await secCall("/admin/settings/admin-token", { method: "POST", body: JSON.stringify({ value: v }) }, "Новый ADMIN_TOKEN сохранён. Старый токен больше не работает (при нескольких воркерах — в пределах нескольких секунд).");
+  };
+  $("admTokClear").onclick = async () => {
+    if (!confirm("Убрать ADMIN_TOKEN из базы и вернуть значение из файла окружения?")) return;
+    await secCall("/admin/settings/admin-token", { method: "DELETE" }, "ADMIN_TOKEN снова берётся из файла окружения.");
   };
 
   $("admUsers").innerHTML = table(

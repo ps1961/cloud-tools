@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from . import admin, proxy, ui, portal, billing, legal, cleanup
+from . import admin, proxy, ui, portal, billing, legal, cleanup, secrets
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from .admin import admin_auth
@@ -39,6 +39,7 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
         recorder = UsageRecorder(db, budget, settings.usage_flush_interval)
         cleaner = cleanup.Cleaner(db)
         app.state.settings, app.state.db, app.state.client = settings, db, client
+        app.state.secrets = secrets.Secrets(db, settings)
         app.state.keys, app.state.limiter = KeyStore(db), RateLimiter(redis)
         app.state.budget, app.state.recorder = budget, recorder
         recorder.start()

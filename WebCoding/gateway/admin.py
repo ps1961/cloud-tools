@@ -46,17 +46,22 @@ async def admin_session(request: Request) -> str | None:
     return row[0] if row[1] else None
 
 
-def _token_ok(request: Request) -> bool:
+async def _token_ok(request: Request) -> bool:
     token = request.headers.get("x-admin-token", "")
     auth = request.headers.get("authorization", "")
     if not token and auth.lower().startswith("bearer "):
         token = auth[7:].strip()
-    return bool(token) and secrets.compare_digest(token, request.app.state.settings.admin_token)
+    if not token:
+        return False
+    sec = getattr(request.app.state, "secrets", None)
+    if sec is not None:
+        return await sec.admin_token_matches(token)
+    return secrets.compare_digest(token, request.app.state.settings.admin_token)
 
 
 async def admin_auth(request: Request):
     """Доступ к админке: по ADMIN_TOKEN или по сессии пользователя с ролью админа."""
-    if _token_ok(request):
+    if await _token_ok(request):
         return
     if await admin_session(request):
         return
@@ -69,7 +74,7 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(admin_auth)])
 @router.get("/session")
 async def admin_whoami(request: Request):
     """Кто вошёл в админку: email сессии портала или признак входа по токену."""
-    if _token_ok(request):
+    if await _token_ok(request):
         email = await admin_session(request)
         return {"token": True, "email": email}
     return {"token": False, "email": await admin_session(request)}
@@ -267,9 +272,10 @@ async def check_upstream(request: Request):
     if cfg.anthropic_base_url.rstrip("/") != "https://api.anthropic.com":
         return {"ok": False, "reason": "custom_upstream_not_checked"}
     try:
+        key = await st.secrets.provider_key()
         res = await st.client.get(
             "https://api.anthropic.com/v1/models?limit=100",
-            headers={"x-api-key": cfg.anthropic_api_key, "anthropic-version": "2023-06-01"},
+            headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
             timeout=12, follow_redirects=False,
         )
         if res.status_code != 200:
@@ -280,3 +286,48 @@ async def check_upstream(request: Request):
                 "more": bool(data.get("has_more")), "test_model_listed": cfg.portal_test_model in ids}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         return {"ok":False, "reason":"connection_or_format_error"}
+
+
+class SecretIn(BaseModel):
+    value: str = Field(min_length=1, max_length=512)
+
+
+@router.get("/settings")
+async def get_settings(request: Request):
+    """Состояние ключей, управляемых из админки (сами значения не отдаются)."""
+    return await request.app.state.secrets.describe()
+
+
+@router.post("/settings/provider")
+async def set_provider(request: Request, body: SecretIn):
+    """Сохранить ключ провайдера (ANTHROPIC_API_KEY) в базе."""
+    value = body.value.strip()
+    if len(value) < 20 or any(c.isspace() for c in value):
+        raise GatewayError(400, "invalid_request_error", "Ключ провайдера выглядит некорректно")
+    await request.app.state.secrets.set("anthropic_api_key", value)
+    return await request.app.state.secrets.describe()
+
+
+@router.delete("/settings/provider")
+async def clear_provider(request: Request):
+    """Вернуть ключ провайдера из файла окружения."""
+    await request.app.state.secrets.clear("anthropic_api_key")
+    return await request.app.state.secrets.describe()
+
+
+@router.post("/settings/admin-token")
+async def set_admin_token(request: Request, body: SecretIn):
+    """Задать новый ADMIN_TOKEN (хранится в базе только как SHA-256)."""
+    value = body.value.strip()
+    if len(value) < 16 or any(c.isspace() for c in value):
+        raise GatewayError(400, "invalid_request_error", "Токен должен быть не короче 16 символов без пробелов")
+    from .security import hash_key
+    await request.app.state.secrets.set("admin_token_sha256", hash_key(value))
+    return await request.app.state.secrets.describe()
+
+
+@router.delete("/settings/admin-token")
+async def clear_admin_token(request: Request):
+    """Вернуть ADMIN_TOKEN из файла окружения."""
+    await request.app.state.secrets.clear("admin_token_sha256")
+    return await request.app.state.secrets.describe()

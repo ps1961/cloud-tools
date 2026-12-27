@@ -82,7 +82,7 @@ async def send_upstream(request: Request, method: str, path: str, content: bytes
     st = request.app.state
     s = st.settings
     headers = {
-        "x-api-key": s.anthropic_api_key,
+        "x-api-key": await st.secrets.provider_key(),
         "anthropic-version": request.headers.get("anthropic-version", "2023-06-01"),
     }
     if content is not None:
