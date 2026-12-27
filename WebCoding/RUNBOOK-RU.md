@@ -63,9 +63,14 @@ bash ops/inspect.sh
 
 ~~~bash
 sudo apt-get update
-sudo apt-get install -y python3-venv python3-pip nginx certbot redis-server postgresql postgresql-contrib
-sudo systemctl enable --now nginx redis-server postgresql
+sudo apt-get install -y python3-venv python3-pip nginx certbot postgresql postgresql-contrib
+sudo systemctl enable --now nginx postgresql
 ~~~
+
+Redis в этом списке нет: по умолчанию шлюз работает в одном воркере
+(`WEB_CODING_WORKERS=1`) и считает лимиты запросов в памяти процесса —
+Redis нужен только для нескольких воркеров (см. шаг 5.2). Установить его
+можно в любой момент: `sudo apt-get install -y redis-server`.
 
 Проверьте версию Python:
 
@@ -179,21 +184,33 @@ sudo -u postgres createdb --owner=webcoding webcoding
 DATABASE_URL=postgresql+asyncpg://webcoding:пароль@127.0.0.1:5432/webcoding
 ~~~
 
-### 5.2. Redis и число воркеров
+### 5.2. Redis и число воркеров (необязательно)
 
-Redis обязателен, если воркеров больше одного. Без него счётчики запросов в
-минуту и лимит входа живут в памяти каждого процесса и **умножаются на число
-воркеров**: замерено 229 разрешённых запросов при лимите 60 на ключ и 46
-попыток входа вместо 15 на IP.
+Для базовой установки ничего делать не нужно: установщик ставит
+`WEB_CODING_WORKERS=1` и оставляет `REDIS_URL` закомментированным. Шлюз
+работает без Redis — счётчики запросов в минуту и лимит входа живут в
+памяти процесса и при одном воркере считаются точно.
 
-В `/etc/webcoding/webcoding.env`:
+Redis нужен, **только если воркеров больше одного**. Без него каждый
+воркер считает свой счётчик, и лимиты **умножаются на число воркеров**:
+замерено 229 разрешённых запросов при лимите 60 на ключ и 46 попыток
+входа вместо 15 на IP.
+
+Если хотите несколько воркеров — установите Redis и включите его в
+`/etc/webcoding/webcoding.env`:
+
+~~~bash
+sudo apt-get install -y redis-server
+sudo systemctl enable --now redis-server
+~~~
 
 ~~~
 REDIS_URL=redis://127.0.0.1:6379/0
-WEB_CODING_WORKERS=1
+WEB_CODING_WORKERS=4
 ~~~
 
-Начните с одного воркера. Поднимайте число только вместе с Redis.
+Затем `sudo systemctl restart webcoding`. Начните с одного воркера и
+поднимайте число только вместе с Redis.
 
 ### 5.3. Реквизиты продавца и оплата
 
@@ -524,7 +541,8 @@ ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@IP
 
 ### Вариант 2. Настоящий шлюз из исходников, отдельный порт
 
-Нужен боевой путь целиком — проверка входа, Postgres, Redis, оплата.
+Нужен боевой путь целиком — проверка входа, Postgres, оплата, работа с
+несколькими процессами (Redis — по желанию).
 Запускайте копию проекта из `~/webcoding-stage/WebCoding` со своим `.env`
 и своим файлом базы, на порту, который не слушает служба. Боевую установку
 в `/opt/webcoding` и её базу это не трогает.
